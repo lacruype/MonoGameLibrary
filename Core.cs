@@ -58,7 +58,6 @@ public class Core : Game
     /// </summary>
     public static bool ExitOnEscape { get; set; }
 
-
     /// <summary>
     /// Gets a reference to the audio control system.
     /// </summary>
@@ -166,7 +165,7 @@ public class Core : Game
 
         base.Update(gameTime);
     }
-    
+
     protected override void Draw(GameTime gameTime)
     {
         // If there is an active scene, draw it.

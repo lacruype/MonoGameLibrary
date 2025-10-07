@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json;
 using System.IO;
 using System.Xml;
 using System.Xml.Linq;
@@ -232,4 +233,79 @@ public class Tilemap
         }
     }
 
+    public static Tilemap FromFileJSON(ContentManager content, string filename, string layerName)
+    {
+        string filePath = Path.Combine(content.RootDirectory, filename);
+
+        using (Stream stream = TitleContainer.OpenStream(filePath))
+        {
+            using (StreamReader streamReader = new StreamReader(stream))
+            {
+                string jsonContent = streamReader.ReadToEnd();
+                
+                using (JsonDocument document = JsonDocument.Parse(jsonContent))
+                {
+                    JsonElement root = document.RootElement;
+                    JsonElement layersArray = root.GetProperty("layers");
+                    
+                    // Find the specified tile layer by name
+                    JsonElement? tileLayer = null;
+                    foreach (JsonElement layer in layersArray.EnumerateArray())
+                    {
+                        if (layer.TryGetProperty("name", out JsonElement nameElement) &&
+                            nameElement.GetString() == layerName &&
+                            layer.TryGetProperty("data2D", out _))
+                        {
+                            tileLayer = layer;
+                            break;
+                        }
+                    }
+                    
+                    if (tileLayer == null)
+                    {
+                        throw new Exception($"Tile layer '{layerName}' not found in JSON file");
+                    }
+                    
+                    JsonElement layerValue = tileLayer.Value;
+                    
+                    // Get layer properties
+                    string tilesetName = layerValue.GetProperty("tileset").GetString();
+                    int gridCellsX = layerValue.GetProperty("gridCellsX").GetInt32();
+                    int gridCellsY = layerValue.GetProperty("gridCellsY").GetInt32();
+                    int tileWidth = layerValue.GetProperty("gridCellWidth").GetInt32();
+                    int tileHeight = layerValue.GetProperty("gridCellHeight").GetInt32();
+                    
+                    // Load the tileset texture
+                    Texture2D texture = content.Load<Texture2D>(tilesetName);
+                    
+                    // Create texture region for the entire texture
+                    TextureRegion textureRegion = new TextureRegion(texture, 0, 0, texture.Width, texture.Height);
+                    
+                    // Create the tileset
+                    Tileset tileset = new Tileset(textureRegion, tileWidth, tileHeight);
+
+                    // Create the tilemap
+                    Tilemap tilemap = new Tilemap(tileset, gridCellsX, gridCellsY);
+
+                    // Parse the 2D array and populate the tilemap
+                    JsonElement data2D = layerValue.GetProperty("data2D");
+                    int row = 0;
+                    
+                    foreach (JsonElement rowElement in data2D.EnumerateArray())
+                    {
+                        int column = 0;
+                        foreach (JsonElement tileElement in rowElement.EnumerateArray())
+                        {
+                            int tilesetIndex = tileElement.GetInt32();
+                            tilemap.SetTile(column, row, tilesetIndex);
+                            column++;
+                        }
+                        row++;
+                    }
+                    
+                    return tilemap;
+                }
+            }
+        }
+    }
 }
